@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- **Connessione lampadina dal programma Windows sempre fallita con tutti i campi compilati**: nel porting desktop l'ordine degli argomenti della callback `onSave` del dialog «Aggiungi una lampadina» non coincideva con `LumaDesktopViewModel.saveDevice`, quindi email/modello e password/IP venivano scambiati e la validazione richiedeva sempre «Inserisci email, indirizzo IP e modello». Ora l'ordine è allineato all'app Android e il passaggio avviene con argomenti nominati. (Il percorso di aggiunta multipla con 2+ lampadine selezionate non era interessato.)
+- **Rilevamento sottorete su Windows**: dato che le interfacce Windows si chiamano «Wi-Fi»/«Ethernet» (o GUID) invece di `wlan0`/`eth0`, e che gli adattatori virtuali (VMware, VirtualBox, Hyper-V, WSL, Docker, VPN) possono avere indirizzi `192.168.x`, la ricerca poteva sondare la sottorete sbagliata. Ora vengono privilegiate le schede fisiche Wi-Fi/Ethernet reali.
+- **Decodifica Base64 tollerante su desktop** (MIME decoder, come `Base64.DEFAULT` su Android) per i payload codificati da lampadina e sessioni salvate.
+
 ## [1.02] — 2026-11-20
 
 ### Added

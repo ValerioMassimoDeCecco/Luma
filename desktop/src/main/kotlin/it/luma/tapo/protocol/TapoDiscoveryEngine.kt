@@ -42,40 +42,66 @@ object TapoDiscoveryEngine {
     fun detectLocalSubnet(): LocalNetworkInfo {
         try {
             val interfaces = Collections.list(NetworkInterface.getNetworkInterfaces())
-            // Prioritize wlan / eth interfaces first
-            val sorted = interfaces.sortedBy { iface ->
-                val n = iface.name.lowercase()
-                when {
-                    n.startsWith("wlan") || n.startsWith("ap") -> 0
-                    n.startsWith("eth") || n.startsWith("en") -> 1
-                    else -> 2
-                }
-            }
-            var fallbackCandidate: LocalNetworkInfo? = null
-            for (iface in sorted) {
+            // Collect every private IPv4 address with the priority of the interface
+            // it belongs to, then keep the best one. The old implementation returned
+            // the first 192.168.x/10.x address it found, which on Windows easily
+            // picks a virtual adapter (VMware VMnet, VirtualBox, Hyper-V, WSL,
+            // Docker, VPN) instead of the real Wi-Fi/Ethernet card and then scans
+            // the wrong /24 subnet. Windows interface names ("Wi-Fi", "Ethernet",
+            // GUIDs) also never matched the Android-style "wlan"/"eth" prefixes.
+            val candidates = mutableListOf<Pair<Int, LocalNetworkInfo>>()
+            for (iface in interfaces) {
                 if (!iface.isUp || iface.isLoopback) continue
+                val displayName = runCatching { iface.displayName }.getOrNull().orEmpty()
+                val priority = interfacePriority(
+                    name = iface.name,
+                    displayName = displayName,
+                    isVirtual = runCatching { iface.isVirtual }.getOrDefault(false)
+                )
                 val addrs = Collections.list(iface.inetAddresses)
                 for (addr in addrs) {
                     if (addr is Inet4Address && !addr.isLoopbackAddress) {
                         val ip = addr.hostAddress ?: continue
-                        if (LumaColorMath.isPrivateIPv4(ip)) {
-                            val prefix = ip.substringBeforeLast(".")
-                            val info = LocalNetworkInfo(localIp = ip, subnetPrefix = prefix)
-                            if (ip.startsWith("192.168.") || ip.startsWith("10.") && !ip.startsWith("10.0.2.")) {
-                                return info
-                            }
-                            if (fallbackCandidate == null) {
-                                fallbackCandidate = info
-                            }
+                        if (ip != "0.0.0.0" && LumaColorMath.isPrivateIPv4(ip)) {
+                            // Android emulator host bridge (10.0.2.x): never a real LAN.
+                            if (ip.startsWith("10.0.2.")) continue
+                            candidates += priority to LocalNetworkInfo(
+                                localIp = ip,
+                                subnetPrefix = ip.substringBeforeLast(".")
+                            )
                         }
                     }
                 }
             }
-            if (fallbackCandidate != null) return fallbackCandidate
+            // Lowest priority number wins; on ties the first enumerated address is kept.
+            candidates.minByOrNull { it.first }?.let { return it.second }
         } catch (_: Exception) {
             // Fallback to default home subnet
         }
         return LocalNetworkInfo(localIp = "", subnetPrefix = "192.168.1")
+    }
+
+    /**
+     * Priority (lower is better) of a network interface when looking for the real
+     * home LAN. Real Wi-Fi/Ethernet adapters win; virtual adapters (VMware,
+     * VirtualBox, Hyper-V, WSL, Docker, VPN tunnels...) are only used when no
+     * physical interface has a private IPv4 address. Pure function, unit-tested.
+     */
+    internal fun interfacePriority(name: String, displayName: String, isVirtual: Boolean): Int {
+        val n = name.lowercase()
+        val d = displayName.lowercase()
+        val isWifi = n.contains("wifi") || n.contains("wi-fi") || n.startsWith("wlan") ||
+            n.contains("wireless") || n.startsWith("ap") ||
+            d.contains("wi-fi") || d.contains("wifi") || d.contains("wireless")
+        val isWired = n.startsWith("eth") || n.startsWith("en") || n.contains("ethernet") ||
+            d.contains("ethernet") || d.contains("local area connection")
+        return when {
+            !isVirtual && isWifi -> 0
+            !isVirtual && isWired -> 1
+            !isVirtual -> 2
+            isWifi || isWired -> 3
+            else -> 4
+        }
     }
 
     /**

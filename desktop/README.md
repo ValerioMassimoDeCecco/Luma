@@ -62,6 +62,29 @@ Il workflow **`.github/workflows/release-windows.yml`** (runner `windows-latest`
 Per rigenerare manualmente: scheda **Actions** → *Build Windows App & Publish Release v1.01*
 → *Run workflow*.
 
+## Risoluzione dei problemi di connessione (Windows)
+
+Se la lampadina viene trovata ma il salvataggio/connettività fallisce, verifica:
+
+1. **Stessa rete**: il PC deve essere collegato (Wi-Fi o Ethernet) alla **stessa rete
+   locale** della lampadina. Se il router usa bande separate, collega entrambi alla
+   stessa banda/rete (es. non `Casa_5G` per il PC e `Casa` per la lampadina, se sono
+   isolate tra loro).
+2. **Firewall di Windows**: alla prima ricerca in rete, consenti a Luma l'accesso alle
+   **reti private** nella finestra del Firewall di Windows. Se l'hai bloccata, rimuovila
+   dal blocco: *Impostazioni → Privacy e sicurezza → Firewall di Windows → App consentite*
+   → consenti «Luma» per il profilo **Privato**.
+3. **Isolamento Wi-Fi (AP/client isolation)**: se attivi l'isolamento dei client sul
+   router, PC e lampadina non possono comunicare. Disattivalo o usa la rete principale.
+4. **Sottorete corretta**: nel pannello «Scopri sulla rete locale» il prefisso (es.
+   `192.168.1`) deve corrispondere alla rete del PC (controllabile con `ipconfig` su
+   Windows). Se il PC ha adattatori virtuali (VMware, VirtualBox, Hyper-V, WSL, VPN),
+   Luma ora privilegia la scheda Wi-Fi/Ethernet fisica: in caso di dubbio correggi il
+   prefisso a mano prima della ricerca.
+5. **Credenziali**: email e password devono essere quelle dell'**account TP-Link/Tapo**
+   associato alla lampadina (stesse usate dall'app Tapo). La password non viene salvata
+   prima di una connessione riuscita.
+
 ## Cosa non è incluso (specifico Android)
 
 - Widget Home Android e modalità 120Hz (specifiche della piattaforma mobile).

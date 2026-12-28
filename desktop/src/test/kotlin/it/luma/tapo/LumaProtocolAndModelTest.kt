@@ -34,6 +34,41 @@ class LumaProtocolAndModelTest {
     }
 
     @Test
+    fun `test Windows network interface priority prefers real Wi-Fi and Ethernet over virtual adapters`() {
+        // Windows physical adapters (names/display names as reported by the JDK)
+        assertTrue(TapoDiscoveryEngine.interfacePriority("Wi-Fi", "Wi-Fi", isVirtual = false) == 0)
+        assertTrue(TapoDiscoveryEngine.interfacePriority("{3A5C...}", "Intel Wireless-AC Wi-Fi", isVirtual = false) == 0)
+        assertTrue(TapoDiscoveryEngine.interfacePriority("Ethernet", "Realtek PCIe GbE Ethernet", isVirtual = false) == 1)
+        assertTrue(TapoDiscoveryEngine.interfacePriority("eth0", "eth0", isVirtual = false) == 1)
+
+        // Android-style names still work
+        assertTrue(TapoDiscoveryEngine.interfacePriority("wlan0", "wlan0", isVirtual = false) == 0)
+
+        // Virtual adapters (VMware/VirtualBox/Hyper-V/WSL/Docker/VPN) must never win
+        // over a physical Wi-Fi/Ethernet interface, otherwise the /24 scan probes
+        // the wrong subnet and finds no bulb even though everything is compiled in.
+        val vmware = TapoDiscoveryEngine.interfacePriority("VMware Network Adapter VMnet8", "VMware Network Adapter VMnet8", isVirtual = true)
+        val hyperV = TapoDiscoveryEngine.interfacePriority("vEthernet (Default Switch)", "vEthernet (Default Switch)", isVirtual = true)
+        val wifi = TapoDiscoveryEngine.interfacePriority("Wi-Fi", "Wi-Fi", isVirtual = false)
+        val ethernet = TapoDiscoveryEngine.interfacePriority("Ethernet", "Ethernet", isVirtual = false)
+        assertTrue(vmware > wifi && vmware > ethernet)
+        assertTrue(hyperV > wifi && hyperV > ethernet)
+
+        // Unknown physical adapter is still preferred over any virtual one
+        assertTrue(TapoDiscoveryEngine.interfacePriority("SomeAdapter", "SomeAdapter", isVirtual = false) < vmware)
+    }
+
+    @Test
+    fun `test base64 tolerant decoding`() {
+        val raw = byteArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)
+        val encoded = TapoCrypto.b64(raw)
+        assertArrayEquals(raw, TapoCrypto.from64(encoded))
+        // Line-wrapped payloads (as produced/wrapped by other platforms) must decode too
+        val wrapped = encoded.chunked(4).joinToString("\n")
+        assertArrayEquals(raw, TapoCrypto.from64(wrapped))
+    }
+
+    @Test
     fun `test UDP discovery payload parser`() {
         val sampleJson = """
             {"result":{"device_id":"abc","device_model":"L530E(EU)","ip":"192.168.1.45","mac":"AA-BB-CC-DD-EE-FF","mgt_encrypt_schm":{"encrypt_type":"KLAP"}}}

@@ -315,8 +315,22 @@ fun LumaApp(viewModel: LumaDesktopViewModel) {
                 viewModel.saveBatchDiscoveredDevices(rId, email, pass, rem, vaultPass)
             },
             onDismiss = viewModel::closeDeviceDialog,
-            onSave = { name, roomId, model, ip, email, pass, rem, vaultPass ->
-                viewModel.saveDevice(name, roomId, model, ip, email, pass, rem, vaultPass)
+            // NOTE: pass the arguments by NAME. The dialog callback order is
+            // (name, roomId, email, pass, ip, model, ...) like the Android app and
+            // LumaDesktopViewModel.saveDevice — forwarding them positionally in a
+            // different order used to swap email<->model and password<->ip, which
+            // made every single-device save fail validation on Windows.
+            onSave = { name, roomId, email, pass, ip, model, rem, vaultPass ->
+                viewModel.saveDevice(
+                    name = name,
+                    roomId = roomId,
+                    email = email,
+                    password = pass,
+                    ip = ip,
+                    model = model,
+                    rememberPassword = rem,
+                    vaultPassword = vaultPass
+                )
             },
             onDelete = if (uiState.deviceDialogEditMode) {
                 { viewModel.deleteCurrentDevice() }
