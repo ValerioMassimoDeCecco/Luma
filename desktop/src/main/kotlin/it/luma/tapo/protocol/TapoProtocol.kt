@@ -57,7 +57,9 @@ object TapoCrypto {
 
     fun from64(str: String): ByteArray {
         return try {
-            java.util.Base64.getDecoder().decode(str)
+            // The MIME decoder tolerates line wrapping/whitespace like Android's
+            // Base64.DEFAULT did, so values produced by either platform decode here.
+            java.util.Base64.getMimeDecoder().decode(str)
         } catch (_: Exception) {
             throw LumaException("La lampadina ha inviato dati non validi.", "protocol")
         }

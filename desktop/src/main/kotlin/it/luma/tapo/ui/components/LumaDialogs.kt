@@ -78,13 +78,16 @@ fun DeviceSettingsDialog(
     onToggleBatchSelection: (String) -> Unit = {},
     onSaveBatchDiscovered: (roomId: String, email: String, pass: String, remember: Boolean, vaultPass: String) -> Unit = { _, _, _, _, _ -> },
     onDismiss: () -> Unit,
+    // Keep this order identical to the Android dialog and to
+    // LumaDesktopViewModel.saveDevice(name, roomId, email, password, ip, model, ...)
+    // so the two can never drift apart and silently swap fields again.
     onSave: (
         name: String,
         roomId: String,
-        model: String,
-        ip: String,
         email: String,
         pass: String,
+        ip: String,
+        model: String,
         remember: Boolean,
         vaultPass: String
     ) -> Unit,
@@ -430,10 +433,10 @@ fun DeviceSettingsDialog(
                             onSave(
                                 name,
                                 selectedRoomId,
-                                model,
-                                ip,
                                 email,
                                 password,
+                                ip,
+                                model,
                                 rememberCredentials,
                                 vaultPassword
                             )
