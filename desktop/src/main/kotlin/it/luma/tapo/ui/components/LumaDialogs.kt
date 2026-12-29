@@ -96,8 +96,16 @@ fun DeviceSettingsDialog(
     val colors = LocalLumaColors.current
 
     var name by remember(editingDevice) { mutableStateOf(editingDevice?.name ?: "") }
-    var selectedRoomId by remember(editingDevice, defaultRoomId) {
-        mutableStateOf(editingDevice?.roomId ?: defaultRoomId.ifBlank { rooms.firstOrNull()?.id ?: "" })
+    // Se la stanza di partenza non esiste più (selezione salvata obsoleta o stanza
+    // rimossa) si ricade sulla prima disponibile, invece di inviare un id inesistente
+    // al salvataggio e ricevere "La stanza non esiste più.".
+    var selectedRoomId by remember(editingDevice, defaultRoomId, rooms) {
+        val preferred = editingDevice?.roomId ?: defaultRoomId
+        mutableStateOf(
+            preferred.takeIf { id -> rooms.any { it.id == id } }
+                ?: rooms.firstOrNull()?.id
+                ?: ""
+        )
     }
     var model by remember(editingDevice) { mutableStateOf(editingDevice?.model ?: "l530") }
     var ip by remember(editingDevice) { mutableStateOf(editingDevice?.ip ?: "") }

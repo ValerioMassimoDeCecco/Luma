@@ -240,11 +240,11 @@ class LumaService(private val storage: LumaDesktopStorage) {
         return root.toString()
     }
 
-    private fun parseStoredHouse(rawJson: String?): House {
-        if (rawJson.isNullOrBlank()) return emptyHouse()
+    private fun parseStoredHouse(rawJson: String?): House? {
+        if (rawJson.isNullOrBlank()) return null
         return try {
             val data = JSONObject(rawJson)
-            val roomsArr = data.optJSONArray("rooms") ?: return emptyHouse()
+            val roomsArr = data.optJSONArray("rooms") ?: return null
             val devicesArr = data.optJSONArray("devices") ?: JSONArray()
             val accountsArr = data.optJSONArray("accounts") ?: JSONArray()
 
@@ -257,7 +257,7 @@ class LumaService(private val storage: LumaDesktopStorage) {
                     rooms.add(Room(id = id, name = name.take(50)))
                 }
             }
-            if (rooms.isEmpty()) return emptyHouse()
+            if (rooms.isEmpty()) return null
             val roomIds = rooms.map { it.id }.toSet()
 
             val accounts = mutableListOf<AccountRecord>()
@@ -300,12 +300,20 @@ class LumaService(private val storage: LumaDesktopStorage) {
 
             House(schema = 1, rooms = rooms, devices = devices, accounts = accounts)
         } catch (_: Exception) {
-            emptyHouse()
+            null
         }
     }
 
     private fun loadHouse(): House {
-        return parseStoredHouse(prefs.getString(houseStorageKey, null))
+        val stored = parseStoredHouse(prefs.getString(houseStorageKey, null))
+        if (stored != null) return stored
+        // Prima esecuzione (o documento illeggibile): la casa di default va salvata
+        // subito. Altrimenti `emptyHouse()` genererebbe un nuovo id per la stanza
+        // "Casa" a ogni lettura e la stanza scelta nell'interfaccia non esisterebbe
+        // più nel momento in cui si salva una lampadina ("La stanza non esiste più.").
+        val fresh = emptyHouse()
+        saveHouse(fresh)
+        return fresh
     }
 
     private fun saveHouse(house: House) {
