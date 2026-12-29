@@ -71,8 +71,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || 'v1.03' }}
-          name: "Luma per Tapo v1.03 — Porting Nativo Windows & Linux"
-          body_path: CHANGELOG.md
+          name: "Luma per Tapo v1.03 — AppImage & DEB per Linux, installer Windows"
+          body_path: RELEASE_NOTES.md
           draft: false
           prerelease: false
           make_latest: "true"
