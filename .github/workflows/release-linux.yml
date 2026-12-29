@@ -1,0 +1,152 @@
+name: Build Linux AppImage & Publish Release
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Tag della Release GitHub (es. v1.03)"
+        required: false
+        default: "v1.03"
+
+permissions:
+  contents: write
+
+env:
+  LUMA_VERSION: "1.0.3"
+
+jobs:
+  build-linux:
+    name: Compila AppImage Linux & Pubblica Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configura JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Configura Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Installa gli strumenti per creare l'AppImage
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            squashfs-tools \
+            zsync \
+            file \
+            fakeroot
+
+      - name: Compila l'app-image nativa Linux (jpackage + JRE 21 integrato)
+        run: gradle -p desktop createDistributable --no-daemon
+
+      - name: Crea l'AppImage
+        run: |
+          chmod +x desktop/packaging/linux/build-appimage.sh
+          ./desktop/packaging/linux/build-appimage.sh
+
+      # Il pacchetto .deb è un extra: se il bundler Debian di jpackage non è
+      # disponibile il job prosegue comunque e l'AppImage viene pubblicata.
+      - name: Crea il pacchetto .deb (facoltativo)
+        continue-on-error: true
+        run: |
+          gradle -p desktop packageDeb --no-daemon
+          mkdir -p dist
+          cp desktop/build/compose/binaries/main/deb/*.deb dist/ || true
+
+      - name: Crea l'archivio portabile .tar.gz
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          APP_DIR="$(find desktop/build/compose/binaries/main/app -mindepth 1 -maxdepth 1 -type d | sort | head -n 1)"
+          test -n "$APP_DIR"
+          ARCH="$(uname -m)"
+          tar -czf "dist/Luma-per-Tapo-${LUMA_VERSION}-linux-${ARCH}-portable.tar.gz" \
+            -C "$(dirname "$APP_DIR")" "$(basename "$APP_DIR")"
+
+      - name: Genera i checksum SHA-256
+        run: |
+          cd dist
+          shopt -s nullglob
+          files=(*.AppImage *.deb *.tar.gz)
+          test "${#files[@]}" -gt 0
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Mostra gli artefatti Linux
+        run: ls -lh dist/
+
+      - name: Carica gli artefatti Linux come Artifact di GitHub Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: Luma-per-Tapo-v1.03-Linux
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Pubblica la Release Linux di GitHub
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || 'v1.03' }}
+          name: "Luma per Tapo v1.03 — AppImage & pacchetto DEB per Linux"
+          body: |
+            ## Luma per Tapo v1.03 — build nativa per Linux
+
+            Porting desktop di **Luma per Tapo** (controllo locale delle lampadine smart
+            TP-Link Tapo) confezionato per Linux come **AppImage** autoconsistente:
+            nessuna installazione e nessun Java da installare, il runtime 21 è incluso.
+
+            ### Asset
+            | File | Note |
+            | --- | --- |
+            | `Luma-per-Tapo-1.0.3-x86_64.AppImage` | App portabile a file singolo (consigliata) |
+            | `luma-per-tapo_1.0.3_amd64.deb` | Pacchetto Debian/Ubuntu (voce di menu inclusa) |
+            | `Luma-per-Tapo-1.0.3-linux-x86_64-portable.tar.gz` | Archivio portabile (app-image + JRE) |
+            | `SHA256SUMS.txt` | Checksum di tutti gli asset |
+
+            ### Installazione dell'AppImage
+            ```bash
+            chmod +x Luma-per-Tapo-1.0.3-x86_64.AppImage
+            ./Luma-per-Tapo-1.0.3-x86_64.AppImage
+            ```
+            Se la tua distribuzione non ha FUSE attivo (container, alcune VM):
+            ```bash
+            ./Luma-per-Tapo-1.0.3-x86_64.AppImage --appimage-extract-and-run
+            ```
+
+            ### Installazione del pacchetto .deb
+            ```bash
+            sudo apt install ./luma-per-tapo_1.0.3_amd64.deb
+            luma-per-tapo
+            ```
+
+            ### Note
+            - Requisito: kernel Linux x86_64 con glibc ≥ 2.31 (Ubuntu 20.04+, Fedora 32+,
+              Debian 11+); il runtime Java è incluso nell'AppImage.
+            - Le credenziali Tapo e le sessioni sono cifrate localmente con **AES-256-GCM**
+              e salvate in `~/Luma` (nessun cloud, nessuna telemetria).
+            - PC e lampadine devono stare sulla **stessa rete locale**; se la lampadina non
+              viene trovata, verifica l'assenza di isolamento client sul router.
+            - Gli installer **Windows** (`.exe`) restano nella release `v1.02`, gli **APK
+              Android** nella release `v1.01`.
+          draft: false
+          prerelease: false
+          make_latest: "false"
+          files: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.tar.gz
+            dist/SHA256SUMS.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

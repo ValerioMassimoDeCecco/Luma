@@ -29,3 +29,26 @@ Il progetto include il workflow GitHub Actions **`.github/workflows/release-apk.
    - `Luma-per-Tapo-v1.01-debug.apk`
 3. Il workflow pubblica automaticamente la **Release `v1.01`** nella sezione **Releases** del tuo repository GitHub allegando entrambi i file `.apk` pronti da scaricare e installare sullo smartphone, insieme alle note di rilascio di `CHANGELOG.md`.
 
+## Porting desktop (Windows e Linux)
+
+In `desktop/` vive il porting desktop nativo (**Compose Multiplatform**) con la stessa UI e gli
+stessi protocolli locali dell'app Android. Le release sono prodotte da GitHub Actions:
+
+| Piattaforma | Workflow | Asset |
+| --- | --- | --- |
+| Android | `release-apk.yml` | `Luma-per-Tapo-v1.01-*.apk` |
+| Windows | `release-windows.yml` | `Luma-per-Tapo-v1.03-setup.exe`, portable `.zip` |
+| **Linux** | `release-linux.yml` | **`Luma-per-Tapo-1.0.3-x86_64.AppImage`**, `luma-per-tapo_1.0.3_amd64.deb`, portable `.tar.gz`, `SHA256SUMS.txt` |
+
+### AppImage per Linux
+
+```bash
+chmod +x Luma-per-Tapo-1.0.3-x86_64.AppImage
+./Luma-per-Tapo-1.0.3-x86_64.AppImage
+```
+
+Nessuna installazione e nessun Java da installare: launcher nativo e runtime 21 sono inclusi
+nell'AppImage. Su sistemi senza FUSE usare `--appimage-extract-and-run`. Per ricompilarla in
+locale: `cd desktop && ./gradlew createDistributable`, poi
+`./desktop/packaging/linux/build-appimage.sh` (dettagli in `desktop/README.md`).
+

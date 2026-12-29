@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Luma per Tapo
+GenericName=Controllo lampadine smart
+Comment=Scopri e controlla le tue lampadine smart TP-Link Tapo sulla rete locale
+Exec=LumaPerTapo
+Icon=luma
+Terminal=false
+Categories=Utility;Network;
+Keywords=Tapo;lampadina;luce;smart home;LAN;
+StartupNotify=true
+StartupWMClass=LumaPerTapo
+X-AppImage-Version=@LUMA_VERSION@
