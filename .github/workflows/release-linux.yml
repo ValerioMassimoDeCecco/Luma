@@ -7,6 +7,12 @@ on:
       - master
     tags:
       - "v*"
+  # Sulle pull request il workflow compila e testa l'AppImage senza pubblicare
+  # nulla: la Release viene creata solo da push/tag/dispatch.
+  pull_request:
+    branches:
+      - main
+      - master
   workflow_dispatch:
     inputs:
       release_tag:
@@ -96,6 +102,7 @@ jobs:
           if-no-files-found: error
 
       - name: Pubblica la Release Linux di GitHub
+        if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || 'v1.03' }}
