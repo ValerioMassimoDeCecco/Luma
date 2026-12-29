@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "it.luma.tapo.desktop"
-version = "1.02"
+version = "1.03"
 
 dependencies {
     implementation(compose.desktop.currentOs)
@@ -35,12 +35,26 @@ compose.desktop {
         mainClass = "it.luma.tapo.desktop.MainKt"
 
         nativeDistributions {
-            targetFormats(TargetFormat.Exe)
+            // Exe/Msi -> Windows, Deb -> Linux. Compose Desktop non genera un vero
+            // file `.AppImage`: l'AppImage per Linux viene assemblasto dallo script
+            // `packaging/linux/build-appimage.sh` partendo dall'app-image di jpackage
+            // (`createDistributable`), che è già autoconsistente (launcher + JRE).
+            targetFormats(TargetFormat.Exe, TargetFormat.Deb)
             packageName = "LumaPerTapo"
-            packageVersion = "1.0.2"
+            packageVersion = "1.0.3"
             description = "Luma per Tapo: controllo locale delle lampadine smart TP-Link Tapo"
             vendor = "Luma"
             copyright = "Copyright © 2026 Luma"
+
+            linux {
+                // Nome del pacchetto .deb (minuscolo, senza spazi, come da policy Debian).
+                packageName = "luma-per-tapo"
+                debMaintainer = "ValerioMassimo <122263545+ValerioMassimoDeCecco@users.noreply.github.com>"
+                menuGroup = "Luma"
+                appCategory = "Utility"
+                shortcut = true
+                iconFile.set(project.file("src/main/composeResources/drawable/ic_launcher.png"))
+            }
 
             windows {
                 menu = true

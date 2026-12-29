@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+- **AppImage per Linux (`Luma-per-Tapo-1.0.3-x86_64.AppImage`)**: il porting desktop ora si installa anche su Linux con un singolo file eseguibile e autoconsistente (runtime Java 21 e launcher nativo inclusi, nessuna dipendenza da Java di sistema, credenziali e sessioni cifrate in `~/Luma`). Lo script `desktop/packaging/linux/build-appimage.sh` assembla l'AppDir a partire dall'app-image di jpackage e la impacchetta con `appimagetool` (estratto senza FUSE, quindi funziona anche in CI e nei container).
+- **Pacchetto `.deb` e archivio portabile per Linux**: `luma-per-tapo_1.0.3_amd64.deb` (con voce nel menu applicazioni) e `Luma-per-Tapo-1.0.3-linux-x86_64-portable.tar.gz`, con `SHA256SUMS.txt` per la verifica dei download.
+- **Workflow `release-linux.yml`**: su `ubuntu-latest` compila l'app-image con JDK 21 + Gradle 9.3.1, genera AppImage/deb/tar.gz e pubblica la Release `v1.03` con tutti gli asset.
+
 ### Fixed
 - **Connessione lampadina dal programma Windows sempre fallita con tutti i campi compilati**: nel porting desktop l'ordine degli argomenti della callback `onSave` del dialog «Aggiungi una lampadina» non coincideva con `LumaDesktopViewModel.saveDevice`, quindi email/modello e password/IP venivano scambiati e la validazione richiedeva sempre «Inserisci email, indirizzo IP e modello». Ora l'ordine è allineato all'app Android e il passaggio avviene con argomenti nominati. (Il percorso di aggiunta multipla con 2+ lampadine selezionate non era interessato.)
 - **Rilevamento sottorete su Windows**: dato che le interfacce Windows si chiamano «Wi-Fi»/«Ethernet» (o GUID) invece di `wlan0`/`eth0`, e che gli adattatori virtuali (VMware, VirtualBox, Hyper-V, WSL, Docker, VPN) possono avere indirizzi `192.168.x`, la ricerca poteva sondare la sottorete sbagliata. Ora vengono privilegiate le schede fisiche Wi-Fi/Ethernet reali.

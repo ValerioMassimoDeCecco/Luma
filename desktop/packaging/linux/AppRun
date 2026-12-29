@@ -1,0 +1,19 @@
+#!/bin/sh
+# AppRun — punto di ingresso dell'AppImage di Luma per Tapo.
+#
+# L'AppImage contiene l'app-image generata da jpackage (launcher nativo +
+# runtime Java 21 integrato) in `usr/lib/luma`. Qui ci limitiamo a lanciare
+# il launcher con il percorso assoluto, così che jpackage risolva
+# correttamente le proprie librerie e il runtime bundle.
+set -e
+
+HERE=$(dirname "$(readlink -f "$0")")
+
+# Senza un locale UTF-8 le stringhe accentate dell'interfaccia possono
+# apparire corrotte su alcune distribuzioni "minimal".
+if [ -z "${LANG:-}" ]; then
+    LANG=C.UTF-8
+    export LANG
+fi
+
+exec "$HERE/usr/lib/luma/bin/LumaPerTapo" "$@"

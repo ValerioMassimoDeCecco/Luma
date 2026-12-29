@@ -1,6 +1,6 @@
-# Luma per Tapo — Porting Desktop Windows (v1.01)
+# Luma per Tapo — Porting Desktop Windows e Linux (v1.03)
 
-Porting **nativo Windows** di **Luma per Tapo**, l'app che controlla le lampadine smart
+Porting **nativo desktop** (Windows e Linux) di **Luma per Tapo**, l'app che controlla le lampadine smart
 TP-Link Tapo direttamente sulla rete Wi-Fi locale (senza cloud).
 
 Questo progetto è un **progetto autonomo** che riutilizza il codice di dominio dell'app
@@ -47,6 +47,45 @@ cd desktop
 .\gradlew.bat packageDistributionForCurrentOS   # package (Exe) su Windows
 ```
 
+Su **Linux** (AppImage e pacchetto `.deb`):
+
+```bash
+cd desktop
+./gradlew createDistributable        # app-image con launcher nativo + JRE bundled
+./gradlew packageDeb                 # pacchetto .deb (facoltativo)
+
+cd .. && ./desktop/packaging/linux/build-appimage.sh
+# -> dist/Luma-per-Tapo-1.0.3-x86_64.AppImage
+```
+
+## AppImage per Linux
+
+Compose Desktop non produce direttamente il formato `.AppImage`: lo script
+**`desktop/packaging/linux/build-appimage.sh`** prende l'app-image di `jpackage`
+(che contiene già launcher e runtime Java 21) e la dispone in un AppDir secondo
+le specifiche AppImage (`AppRun`, `luma.desktop`, icona, `.DirIcon`), poi la
+impacchetta con `appimagetool`.
+
+```bash
+./desktop/packaging/linux/build-appimage.sh --help          # tutte le opzioni
+./desktop/packaging/linux/build-appimage.sh --app-image DIR --out-dir OUT
+```
+
+- L'`appimagetool` viene scaricato da GitHub e **estratto** (`--appimage-extract`),
+  quindi non serve FUSE (utile in CI e nei container).
+- Il file prodotto è autoconsistente: non richiede Java installato e usa la
+  stessa cartella dati dell'app Windows/Linux (`~/Luma`).
+- Dipendenze di build su Debian/Ubuntu: `squashfs-tools`, `file`, `fakeroot`.
+
+Per usare l'AppImage:
+
+```bash
+chmod +x Luma-per-Tapo-1.0.3-x86_64.AppImage
+./Luma-per-Tapo-1.0.3-x86_64.AppImage
+# su sistemi senza FUSE:
+./Luma-per-Tapo-1.0.3-x86_64.AppImage --appimage-extract-and-run
+```
+
 ## Installer exe (CI)
 
 Il workflow **`.github/workflows/release-windows.yml`** (runner `windows-latest`):
@@ -59,7 +98,23 @@ Il workflow **`.github/workflows/release-windows.yml`** (runner `windows-latest`
    - `Luma-per-Tapo-v1.01-setup.exe` — installer nativo (eseguo e installa)
    - `Luma-per-Tapo-v1.01-windows-portable.zip` — versione portable (exe + runtime)
 
-Per rigenerare manualmente: scheda **Actions** → *Build Windows App & Publish Release v1.01*
+Per rigenerare manualmente: scheda **Actions** → *Build Windows App & Publish Release v1.03*
+→ *Run workflow*.
+
+## Release Linux (CI)
+
+Il workflow **`.github/workflows/release-linux.yml`** (runner `ubuntu-latest`):
+
+1. Compila l'app-image nativa con **JDK 21**, **Gradle 9.3.1** e `jpackage`.
+2. Genera l'**AppImage** con `desktop/packaging/linux/build-appimage.sh`, più il
+   pacchetto **`.deb`** e l'archivio portabile **`.tar.gz`**, con `SHA256SUMS.txt`.
+3. Pubblica nella **Release `v1.03`** di GitHub:
+   - `Luma-per-Tapo-1.0.3-x86_64.AppImage` — file singolo, nessuna installazione
+   - `luma-per-tapo_1.0.3_amd64.deb` — pacchetto Debian/Ubuntu
+   - `Luma-per-Tapo-1.0.3-linux-x86_64-portable.tar.gz` — versione portabile
+   - `SHA256SUMS.txt` — checksum SHA-256 degli asset
+
+Per rigenerare manualmente: scheda **Actions** → *Build Linux AppImage & Publish Release*
 → *Run workflow*.
 
 ## Risoluzione dei problemi di connessione (Windows)
