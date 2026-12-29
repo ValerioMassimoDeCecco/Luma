@@ -21,6 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -155,6 +156,16 @@ class LumaDesktopViewModel(storage: it.luma.tapo.data.LumaDesktopStorage) {
         val saturation: Int? = null
     )
 
+    /**
+     * Una [CancellationException] non è un errore da mostrare all'utente: quando un job
+     * viene annullato (cambio lampadina/stanza, trascinamento slider, chiusura del dialog)
+     * il suo messaggio — tipicamente "StandaloneCoroutine was cancelled" — finirebbe nei
+     * toast d'errore. Va quindi sempre rilanciata.
+     */
+    private fun Throwable.rethrowIfCancellation() {
+        if (this is CancellationException) throw this
+    }
+
     private val pendingCommands = linkedMapOf<String, QueuedCommand>()
 
     init {
@@ -210,6 +221,7 @@ class LumaDesktopViewModel(storage: it.luma.tapo.data.LumaDesktopStorage) {
                     setIdleConnectionStatus()
                 }
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 _uiState.update {
                     it.copy(
                         connectionBadgeState = ConnectionBadgeState.ERROR,
@@ -431,6 +443,7 @@ class LumaDesktopViewModel(storage: it.luma.tapo.data.LumaDesktopStorage) {
                     if (forceToast) showToast("Stato aggiornato")
                 }
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 val current = _uiState.value
                 if (deviceId == current.selectedDeviceId && oldRevision == revision && oldSession == current.session) {
                     _uiState.update {
@@ -501,56 +514,67 @@ class LumaDesktopViewModel(storage: it.luma.tapo.data.LumaDesktopStorage) {
     }
 
     private suspend fun drainQueue() {
-        sendTimerJob?.cancel()
+        // Questa funzione gira DENTRO il job salvato in sendTimerJob: annullare
+        // `sendTimerJob` qui significava cancellare la coroutine stessa, e la
+        // CancellationException che ne derivava veniva intercettata dal catch
+        // generico mostrando all'utente "StandaloneCoroutine was cancelled".
+        val self = currentCoroutineContext()[Job]
+        if (sendTimerJob !== self) sendTimerJob?.cancel()
         sendTimerJob = null
         if (sending || pendingCommands.isEmpty()) return
         sending = true
         var mustReconcile = false
 
-        while (pendingCommands.isNotEmpty()) {
-            val firstKey = pendingCommands.keys.first()
-            val cmd = pendingCommands.remove(firstKey) ?: continue
-            val started = System.currentTimeMillis()
-            try {
-                val result = service.sendCommand(
-                    path = cmd.path,
-                    deviceId = cmd.deviceId,
-                    session = cmd.session,
-                    powerState = cmd.powerState,
-                    brightness = cmd.brightness,
-                    colorTemp = cmd.colorTemp,
-                    hue = cmd.hue,
-                    saturation = cmd.saturation
-                )
-                val current = _uiState.value
-                if (cmd.deviceId == current.selectedDeviceId && cmd.session == current.session) {
-                    if (cmd.revision == revision && pendingCommands.isEmpty()) {
-                        applySnapshot(result)
-                        mustReconcile = false
-                    } else {
+        try {
+            while (pendingCommands.isNotEmpty()) {
+                val firstKey = pendingCommands.keys.first()
+                val cmd = pendingCommands.remove(firstKey) ?: continue
+                val started = System.currentTimeMillis()
+                try {
+                    val result = service.sendCommand(
+                        path = cmd.path,
+                        deviceId = cmd.deviceId,
+                        session = cmd.session,
+                        powerState = cmd.powerState,
+                        brightness = cmd.brightness,
+                        colorTemp = cmd.colorTemp,
+                        hue = cmd.hue,
+                        saturation = cmd.saturation
+                    )
+                    val current = _uiState.value
+                    if (cmd.deviceId == current.selectedDeviceId && cmd.session == current.session) {
+                        if (cmd.revision == revision && pendingCommands.isEmpty()) {
+                            applySnapshot(result)
+                            mustReconcile = false
+                        } else {
+                            mustReconcile = true
+                        }
+                    }
+                } catch (e: Exception) {
+                    e.rethrowIfCancellation()
+                    val current = _uiState.value
+                    val devName = current.house.devices.find { it.id == cmd.deviceId }?.name
+                    if (cmd.deviceId == current.selectedDeviceId && cmd.session == current.session) {
                         mustReconcile = true
                     }
+                    val msg = e.message ?: "Errore nell'invio del comando."
+                    showToast(
+                        if (devName != null && cmd.deviceId != current.selectedDeviceId) "$devName: $msg" else msg,
+                        isError = true,
+                        durationMs = 5500L
+                    )
                 }
-            } catch (e: Exception) {
-                val current = _uiState.value
-                val devName = current.house.devices.find { it.id == cmd.deviceId }?.name
-                if (cmd.deviceId == current.selectedDeviceId && cmd.session == current.session) {
-                    mustReconcile = true
+                if (pendingCommands.isNotEmpty()) {
+                    val elapsed = System.currentTimeMillis() - started
+                    val waitMs = (160L - elapsed).coerceAtLeast(0L)
+                    if (waitMs > 0L) delay(waitMs)
                 }
-                val msg = e.message ?: "Errore nell'invio del comando."
-                showToast(
-                    if (devName != null && cmd.deviceId != current.selectedDeviceId) "$devName: $msg" else msg,
-                    isError = true,
-                    durationMs = 5500L
-                )
             }
-            if (pendingCommands.isNotEmpty()) {
-                val elapsed = System.currentTimeMillis() - started
-                val waitMs = (160L - elapsed).coerceAtLeast(0L)
-                if (waitMs > 0L) delay(waitMs)
-            }
+        } finally {
+            // Se il job viene annullato a metà invio il flag non deve restare true,
+            // altrimenti nessun comando successivo verrebbe più inviato.
+            sending = false
         }
-        sending = false
         if (mustReconcile) {
             refreshState(forceToast = false)
         }
@@ -716,6 +740,7 @@ class LumaDesktopViewModel(storage: it.luma.tapo.data.LumaDesktopStorage) {
             } catch (_: CancellationException) {
                 _uiState.update { it.copy(isScanningNetwork = false) }
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 _uiState.update {
                     it.copy(
                         isScanningNetwork = false,
@@ -815,6 +840,7 @@ class LumaDesktopViewModel(storage: it.luma.tapo.data.LumaDesktopStorage) {
                 }
                 showToast(summaryMsg)
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 _uiState.update {
                     it.copy(
                         isConnectingOrSaving = false,
@@ -927,6 +953,7 @@ class LumaDesktopViewModel(storage: it.luma.tapo.data.LumaDesktopStorage) {
                 }
                 showToast(if (editingId != null) "Lampadina aggiornata." else "La tua luce è stata aggiunta.")
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 _uiState.update {
                     it.copy(
                         isConnectingOrSaving = false,
@@ -968,6 +995,7 @@ class LumaDesktopViewModel(storage: it.luma.tapo.data.LumaDesktopStorage) {
                 }
                 showToast("Lampadina rimossa da Luma.")
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 _uiState.update {
                     it.copy(
                         isConnectingOrSaving = false,
@@ -1016,6 +1044,7 @@ class LumaDesktopViewModel(storage: it.luma.tapo.data.LumaDesktopStorage) {
                 }
                 showToast(if (editingRoomId != null) "Stanza aggiornata." else "Stanza creata. Aggiungi una luce quando vuoi.")
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 _uiState.update { it.copy(roomFormError = e.message ?: "Impossibile salvare la stanza.") }
             }
         }
@@ -1041,6 +1070,7 @@ class LumaDesktopViewModel(storage: it.luma.tapo.data.LumaDesktopStorage) {
                 }
                 showToast("Stanza eliminata.")
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 _uiState.update { it.copy(roomFormError = e.message ?: "Impossibile eliminare la stanza.") }
             }
         }
@@ -1061,6 +1091,7 @@ class LumaDesktopViewModel(storage: it.luma.tapo.data.LumaDesktopStorage) {
             val parsed = service.validateAndParseImport(rawJson)
             _uiState.update { it.copy(pendingImportHouse = parsed, importFormError = "") }
         } catch (e: Exception) {
+            e.rethrowIfCancellation()
             showToast(e.message ?: "Il file non è un JSON valido.", isError = true)
         }
     }
@@ -1095,6 +1126,7 @@ class LumaDesktopViewModel(storage: it.luma.tapo.data.LumaDesktopStorage) {
                 setIdleConnectionStatus()
                 showToast("Casa importata. Seleziona una lampadina per collegarla.")
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 _uiState.update { it.copy(importFormError = e.message ?: "Errore durante l'importazione.") }
             }
         }
@@ -1106,6 +1138,7 @@ class LumaDesktopViewModel(storage: it.luma.tapo.data.LumaDesktopStorage) {
                 val json = service.exportHouseJson()
                 onReadyToWrite(json)
             } catch (e: Exception) {
+                e.rethrowIfCancellation()
                 showToast(e.message ?: "Impossibile esportare il backup.", isError = true)
             }
         }
